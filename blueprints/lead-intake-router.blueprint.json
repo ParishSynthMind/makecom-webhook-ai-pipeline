@@ -1,0 +1,756 @@
+{
+  "flow": [
+    {
+      "id": 1,
+      "mapper": {},
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "name": "Webhook: lead event in"
+        }
+      },
+      "parameters": {
+        "hook": 3150964,
+        "maxResults": 1
+      }
+    },
+    {
+      "id": 2,
+      "mapper": {
+        "key": "{{ifempty(1.event_id; \"missing-id\")}}"
+      },
+      "module": "datastore:ExistRecord",
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "name": "Data store: seen this event_id?"
+        }
+      },
+      "parameters": {
+        "datastore": 220223
+      }
+    },
+    {
+      "id": 3,
+      "mapper": null,
+      "module": "builtin:BasicRouter",
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 10,
+              "filter": {
+                "name": "Valid, new, missed_call",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{if(2.exist; \"seen\"; \"new\")}}",
+                      "b": "new",
+                      "o": "text:equal"
+                    },
+                    {
+                      "a": "{{1.from}}",
+                      "b": "^\\+[1-9][0-9]{7,14}$",
+                      "o": "text:pattern"
+                    },
+                    {
+                      "a": "{{1.type}}",
+                      "b": "missed_call",
+                      "o": "text:equal"
+                    }
+                  ]
+                ]
+              },
+              "mapper": {
+                "name": "sms_body",
+                "scope": "roundtrip",
+                "value": "Sorry we missed your call{{if(1.name; \", \" + 1.name; \"\")}}. Reply here and we will text you back shortly. Reply STOP to opt out."
+              },
+              "module": "util:SetVariable2",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Build SMS text"
+                }
+              },
+              "parameters": {}
+            },
+            {
+              "id": 11,
+              "mapper": {
+                "ca": "",
+                "qs": [],
+                "url": "{{if(1.simulate_failure; \"https://httpbin.org/status/500\"; \"https://httpbin.org/anything/twilio-mock/Messages.json\")}}",
+                "gzip": true,
+                "fields": [
+                  {
+                    "key": "To",
+                    "value": "{{1.from}}"
+                  },
+                  {
+                    "key": "From",
+                    "value": "+15005550006"
+                  },
+                  {
+                    "key": "Body",
+                    "value": "{{10.sms_body}}"
+                  },
+                  {
+                    "key": "note",
+                    "value": "NO-OP MOCK: no SMS is sent"
+                  }
+                ],
+                "method": "post",
+                "headers": [],
+                "timeout": "20",
+                "useMtls": false,
+                "authPass": "",
+                "authUser": "",
+                "bodyType": "x_www_form_urlencoded",
+                "serializeUrl": false,
+                "shareCookies": false,
+                "parseResponse": true,
+                "followRedirect": true,
+                "useQuerystring": false,
+                "followAllRedirects": false,
+                "rejectUnauthorized": true
+              },
+              "module": "http:ActionSendData",
+              "onerror": [
+                {
+                  "id": 12,
+                  "mapper": {
+                    "ca": "",
+                    "qs": [],
+                    "url": "https://httpbin.org/anything/alert",
+                    "gzip": true,
+                    "fields": [
+                      {
+                        "key": "alert",
+                        "value": "Make scenario error"
+                      },
+                      {
+                        "key": "where",
+                        "value": "sms"
+                      },
+                      {
+                        "key": "event_id",
+                        "value": "{{1.event_id}}"
+                      },
+                      {
+                        "key": "error_type",
+                        "value": "{{11.error.type}}"
+                      },
+                      {
+                        "key": "error",
+                        "value": "{{11.error.message}}"
+                      }
+                    ],
+                    "method": "post",
+                    "headers": [],
+                    "timeout": "20",
+                    "useMtls": false,
+                    "authPass": "",
+                    "authUser": "",
+                    "bodyType": "x_www_form_urlencoded",
+                    "serializeUrl": false,
+                    "shareCookies": false,
+                    "parseResponse": true,
+                    "followRedirect": true,
+                    "useQuerystring": false,
+                    "followAllRedirects": false,
+                    "rejectUnauthorized": true
+                  },
+                  "module": "http:ActionSendData",
+                  "version": 3,
+                  "metadata": {
+                    "designer": {
+                      "name": "ALERT (stand-in for Slack/email)"
+                    }
+                  },
+                  "parameters": {
+                    "handleErrors": true,
+                    "useNewZLibDeCompress": true
+                  }
+                },
+                {
+                  "id": 13,
+                  "mapper": {},
+                  "module": "builtin:Ignore",
+                  "version": 1,
+                  "metadata": {
+                    "designer": {
+                      "name": "Ignore after alert"
+                    }
+                  },
+                  "parameters": {}
+                }
+              ],
+              "version": 3,
+              "metadata": {
+                "designer": {
+                  "name": "SMS send (NO-OP mock of Twilio Messages API)"
+                }
+              },
+              "parameters": {
+                "handleErrors": true,
+                "useNewZLibDeCompress": true
+              }
+            },
+            {
+              "id": 14,
+              "mapper": {
+                "key": "{{1.event_id}}",
+                "data": {
+                  "from": "{{1.from}}",
+                  "name": "{{1.name}}",
+                  "type": "{{1.type}}",
+                  "total": "",
+                  "status": "sms_sent_mock",
+                  "summary": "{{10.sms_body}}",
+                  "received_at": "{{now}}"
+                },
+                "overwrite": false
+              },
+              "module": "datastore:AddRecord",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Remember event (dedupe)"
+                }
+              },
+              "parameters": {
+                "datastore": 220223
+              }
+            },
+            {
+              "id": 15,
+              "mapper": {
+                "body": "{\"status\":\"ok\",\"route\":\"missed_call\",\"event_id\":\"{{1.event_id}}\"}",
+                "status": "200",
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ]
+              },
+              "module": "gateway:WebhookRespond",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Respond 200"
+                }
+              },
+              "parameters": {}
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 20,
+              "filter": {
+                "name": "Valid, new, web_form",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{if(2.exist; \"seen\"; \"new\")}}",
+                      "b": "new",
+                      "o": "text:equal"
+                    },
+                    {
+                      "a": "{{1.from}}",
+                      "b": "^\\+[1-9][0-9]{7,14}$",
+                      "o": "text:pattern"
+                    },
+                    {
+                      "a": "{{1.type}}",
+                      "b": "web_form",
+                      "o": "text:equal"
+                    }
+                  ]
+                ]
+              },
+              "mapper": {
+                "model": "{{ifempty(1.test_ai_model; \"claude-haiku-5-5\")}}",
+                "max_tokens": 300,
+                "textPrompt": "Summarise this enquiry in one sentence, then give a priority of High, Medium or Low on its own line. Do not invent details.\n\nName: {{1.name}}\nMessage: {{1.message}}"
+              },
+              "module": "anthropic-claude:simpleTextPrompt",
+              "onerror": [
+                {
+                  "id": 21,
+                  "mapper": {
+                    "result": "AI step unavailable; raw message kept for a human."
+                  },
+                  "module": "builtin:Resume",
+                  "version": 1,
+                  "metadata": {
+                    "designer": {
+                      "name": "Resume with fallback summary"
+                    }
+                  },
+                  "parameters": {}
+                }
+              ],
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "AI: summarise and prioritise"
+                }
+              },
+              "parameters": {}
+            },
+            {
+              "id": 22,
+              "mapper": {
+                "ca": "",
+                "qs": [],
+                "url": "{{if(1.simulate_failure; \"https://httpbin.org/status/503\"; \"https://httpbin.org/anything/crm/leads\")}}",
+                "gzip": true,
+                "fields": [
+                  {
+                    "key": "event_id",
+                    "value": "{{1.event_id}}"
+                  },
+                  {
+                    "key": "name",
+                    "value": "{{1.name}}"
+                  },
+                  {
+                    "key": "phone",
+                    "value": "{{1.from}}"
+                  },
+                  {
+                    "key": "ai_summary",
+                    "value": "{{20.result}}"
+                  }
+                ],
+                "method": "post",
+                "headers": [],
+                "timeout": "20",
+                "useMtls": false,
+                "authPass": "",
+                "authUser": "",
+                "bodyType": "x_www_form_urlencoded",
+                "serializeUrl": false,
+                "shareCookies": false,
+                "parseResponse": true,
+                "followRedirect": true,
+                "useQuerystring": false,
+                "followAllRedirects": false,
+                "rejectUnauthorized": true
+              },
+              "module": "http:ActionSendData",
+              "onerror": [
+                {
+                  "id": 23,
+                  "mapper": {
+                    "count": "3",
+                    "retry": true,
+                    "interval": "1"
+                  },
+                  "module": "builtin:Break",
+                  "version": 1,
+                  "metadata": {
+                    "designer": {
+                      "name": "Break: retry 3x, 1 min apart"
+                    }
+                  },
+                  "parameters": {}
+                }
+              ],
+              "version": 3,
+              "metadata": {
+                "designer": {
+                  "name": "CRM: create lead (mock endpoint)"
+                }
+              },
+              "parameters": {
+                "handleErrors": true,
+                "useNewZLibDeCompress": true
+              }
+            },
+            {
+              "id": 24,
+              "mapper": {
+                "key": "{{1.event_id}}",
+                "data": {
+                  "from": "{{1.from}}",
+                  "name": "{{1.name}}",
+                  "type": "{{1.type}}",
+                  "total": "",
+                  "status": "crm_created",
+                  "summary": "{{20.result}}",
+                  "received_at": "{{now}}"
+                },
+                "overwrite": false
+              },
+              "module": "datastore:AddRecord",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Remember event (dedupe)"
+                }
+              },
+              "parameters": {
+                "datastore": 220223
+              }
+            },
+            {
+              "id": 25,
+              "mapper": {
+                "body": "{\"status\":\"ok\",\"route\":\"web_form\",\"event_id\":\"{{1.event_id}}\"}",
+                "status": "200",
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ]
+              },
+              "module": "gateway:WebhookRespond",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Respond 200"
+                }
+              },
+              "parameters": {}
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 30,
+              "filter": {
+                "name": "Valid, new, order",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{if(2.exist; \"seen\"; \"new\")}}",
+                      "b": "new",
+                      "o": "text:equal"
+                    },
+                    {
+                      "a": "{{1.from}}",
+                      "b": "^\\+[1-9][0-9]{7,14}$",
+                      "o": "text:pattern"
+                    },
+                    {
+                      "a": "{{1.type}}",
+                      "b": "order",
+                      "o": "text:equal"
+                    }
+                  ]
+                ]
+              },
+              "mapper": {
+                "array": "{{1.items}}"
+              },
+              "module": "builtin:BasicFeeder",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Iterator: each order line"
+                }
+              },
+              "parameters": {}
+            },
+            {
+              "id": 31,
+              "mapper": {
+                "name": "line_total",
+                "scope": "roundtrip",
+                "value": "{{30.qty * 30.price}}"
+              },
+              "module": "util:SetVariable2",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Line total"
+                }
+              },
+              "parameters": {}
+            },
+            {
+              "id": 33,
+              "mapper": {
+                "value": "{{31.line_total}};"
+              },
+              "module": "util:TextAggregator",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Aggregator: collect line totals"
+                }
+              },
+              "parameters": {
+                "feeder": 30
+              }
+            },
+            {
+              "id": 39,
+              "mapper": {
+                "name": "order_total",
+                "scope": "roundtrip",
+                "value": "{{round(sum(remove(split(33.text; \";\"); \"\")) * 100) / 100}}"
+              },
+              "module": "util:SetVariable2",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Order total = sum of lines"
+                }
+              },
+              "parameters": {}
+            },
+            {
+              "id": 34,
+              "mapper": {
+                "ca": "",
+                "qs": [],
+                "url": "https://httpbin.org/anything/fulfilment/orders",
+                "data": "{\"event_id\":\"{{1.event_id}}\",\"customer\":\"{{1.name}}\",\"skus\":\"{{join(map(1.items; \"sku\"); \", \")}}\",\"lines\":{{length(1.items)}},\"order_total\":{{39.order_total}}}",
+                "gzip": true,
+                "method": "post",
+                "headers": [],
+                "timeout": "20",
+                "useMtls": false,
+                "authPass": "",
+                "authUser": "",
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "serializeUrl": false,
+                "shareCookies": false,
+                "parseResponse": true,
+                "followRedirect": true,
+                "useQuerystring": false,
+                "followAllRedirects": false,
+                "rejectUnauthorized": true
+              },
+              "module": "http:ActionSendData",
+              "onerror": [
+                {
+                  "id": 35,
+                  "mapper": {
+                    "ca": "",
+                    "qs": [],
+                    "url": "https://httpbin.org/anything/alert",
+                    "gzip": true,
+                    "fields": [
+                      {
+                        "key": "alert",
+                        "value": "Make scenario error"
+                      },
+                      {
+                        "key": "where",
+                        "value": "fulfilment"
+                      },
+                      {
+                        "key": "event_id",
+                        "value": "{{1.event_id}}"
+                      },
+                      {
+                        "key": "error_type",
+                        "value": "{{34.error.type}}"
+                      },
+                      {
+                        "key": "error",
+                        "value": "{{34.error.message}}"
+                      }
+                    ],
+                    "method": "post",
+                    "headers": [],
+                    "timeout": "20",
+                    "useMtls": false,
+                    "authPass": "",
+                    "authUser": "",
+                    "bodyType": "x_www_form_urlencoded",
+                    "serializeUrl": false,
+                    "shareCookies": false,
+                    "parseResponse": true,
+                    "followRedirect": true,
+                    "useQuerystring": false,
+                    "followAllRedirects": false,
+                    "rejectUnauthorized": true
+                  },
+                  "module": "http:ActionSendData",
+                  "version": 3,
+                  "metadata": {
+                    "designer": {
+                      "name": "ALERT (stand-in for Slack/email)"
+                    }
+                  },
+                  "parameters": {
+                    "handleErrors": true,
+                    "useNewZLibDeCompress": true
+                  }
+                },
+                {
+                  "id": 36,
+                  "mapper": {},
+                  "module": "builtin:Ignore",
+                  "version": 1,
+                  "metadata": {
+                    "designer": {
+                      "name": "Ignore after alert"
+                    }
+                  },
+                  "parameters": {}
+                }
+              ],
+              "version": 3,
+              "metadata": {
+                "designer": {
+                  "name": "Fulfilment: send order (mock endpoint)"
+                }
+              },
+              "parameters": {
+                "handleErrors": true,
+                "useNewZLibDeCompress": true
+              }
+            },
+            {
+              "id": 37,
+              "mapper": {
+                "key": "{{1.event_id}}",
+                "data": {
+                  "from": "{{1.from}}",
+                  "name": "{{1.name}}",
+                  "type": "{{1.type}}",
+                  "total": "{{39.order_total}}",
+                  "status": "order_sent",
+                  "summary": "{{length(1.items)}} lines",
+                  "received_at": "{{now}}"
+                },
+                "overwrite": false
+              },
+              "module": "datastore:AddRecord",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Remember event (dedupe)"
+                }
+              },
+              "parameters": {
+                "datastore": 220223
+              }
+            },
+            {
+              "id": 38,
+              "mapper": {
+                "body": "{\"status\":\"ok\",\"route\":\"order\",\"event_id\":\"{{1.event_id}}\",\"order_total\":{{39.order_total}}}",
+                "status": "200",
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ]
+              },
+              "module": "gateway:WebhookRespond",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Respond 200"
+                }
+              },
+              "parameters": {}
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 40,
+              "filter": {
+                "name": "Duplicate or invalid",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{if(2.exist; \"seen\"; \"new\")}}",
+                      "b": "seen",
+                      "o": "text:equal"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{1.from}}",
+                      "b": "^\\+[1-9][0-9]{7,14}$",
+                      "o": "text:notpattern"
+                    }
+                  ],
+                  [
+                    {
+                      "a": "{{1.type}}",
+                      "b": "missed_call",
+                      "o": "text:notequal"
+                    },
+                    {
+                      "a": "{{1.type}}",
+                      "b": "web_form",
+                      "o": "text:notequal"
+                    },
+                    {
+                      "a": "{{1.type}}",
+                      "b": "order",
+                      "o": "text:notequal"
+                    }
+                  ]
+                ]
+              },
+              "mapper": {
+                "body": "{\"status\":\"rejected\",\"reason\":\"{{if(2.exist; \"duplicate event_id\"; \"invalid: needs event_id, E.164 phone and a known type\")}}\",\"event_id\":\"{{1.event_id}}\"}",
+                "status": "409",
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ]
+              },
+              "module": "gateway:WebhookRespond",
+              "version": 1,
+              "metadata": {
+                "designer": {
+                  "name": "Respond 409: duplicate or invalid"
+                }
+              },
+              "parameters": {}
+            }
+          ]
+        }
+      ],
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "name": "Router"
+        }
+      },
+      "parameters": {}
+    }
+  ],
+  "name": "Lead intake router (dedupe, 3 routes, retries, alerts)",
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "designer": {
+      "orphans": []
+    },
+    "scenario": {
+      "dlq": true,
+      "dataloss": false,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "roundtrips": 1,
+      "sequential": false,
+      "confidential": false,
+      "freshVariables": false,
+      "autoCommitTriggerLast": true
+    }
+  }
+}

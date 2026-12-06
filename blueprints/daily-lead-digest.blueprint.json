@@ -1,0 +1,148 @@
+{
+  "flow": [
+    {
+      "id": 1,
+      "mapper": {
+        "limit": "50",
+        "filter": [
+          [
+            {
+              "a": "received_at",
+              "b": "{{addDays(now; -1)}}",
+              "o": "date:greater"
+            }
+          ]
+        ]
+      },
+      "module": "datastore:SearchRecord",
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "name": "Data store: events from the last 24 hours"
+        }
+      },
+      "parameters": {
+        "datastore": 220223
+      }
+    },
+    {
+      "id": 2,
+      "mapper": {
+        "value": "{{1.data.type}} | {{1.data.name}} | {{1.data.status}} | {{1.data.summary}}"
+      },
+      "module": "util:TextAggregator",
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "name": "Aggregator: one line per event"
+        }
+      },
+      "parameters": {
+        "feeder": 1,
+        "rowSeparator": "\n"
+      }
+    },
+    {
+      "id": 3,
+      "filter": {
+        "name": "Something to report",
+        "conditions": [
+          [
+            {
+              "a": "{{2.text}}",
+              "o": "exist"
+            }
+          ]
+        ]
+      },
+      "mapper": {
+        "model": "claude-haiku-5-5",
+        "max_tokens": 300,
+        "textPrompt": "Write a 3-line morning digest of these lead events for a small business owner. Counts first, then anything urgent. Do not invent details.\n\n{{2.text}}"
+      },
+      "module": "anthropic-claude:simpleTextPrompt",
+      "onerror": [
+        {
+          "id": 4,
+          "mapper": {
+            "result": "{{2.text}}"
+          },
+          "module": "builtin:Resume",
+          "version": 1,
+          "metadata": {
+            "designer": {
+              "name": "Resume: send raw lines if AI fails"
+            }
+          },
+          "parameters": {}
+        }
+      ],
+      "version": 1,
+      "metadata": {
+        "designer": {
+          "name": "AI: write the digest"
+        }
+      },
+      "parameters": {}
+    },
+    {
+      "id": 5,
+      "mapper": {
+        "ca": "",
+        "qs": [],
+        "url": "https://httpbin.org/anything/digest",
+        "gzip": true,
+        "fields": [
+          {
+            "key": "digest",
+            "value": "{{3.result}}"
+          }
+        ],
+        "method": "post",
+        "headers": [],
+        "timeout": "20",
+        "useMtls": false,
+        "authPass": "",
+        "authUser": "",
+        "bodyType": "x_www_form_urlencoded",
+        "serializeUrl": false,
+        "shareCookies": false,
+        "parseResponse": true,
+        "followRedirect": true,
+        "useQuerystring": false,
+        "followAllRedirects": false,
+        "rejectUnauthorized": true
+      },
+      "module": "http:ActionSendData",
+      "version": 3,
+      "metadata": {
+        "designer": {
+          "name": "Send digest (mock endpoint)"
+        }
+      },
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      }
+    }
+  ],
+  "name": "Daily lead digest (scheduled)",
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "designer": {
+      "orphans": []
+    },
+    "scenario": {
+      "dlq": true,
+      "dataloss": false,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "roundtrips": 1,
+      "sequential": false,
+      "confidential": false,
+      "freshVariables": false,
+      "autoCommitTriggerLast": true
+    }
+  }
+}
