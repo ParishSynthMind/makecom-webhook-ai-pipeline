@@ -5,6 +5,14 @@ Two levels of Make.com work in one repo:
 1. **The first demo** (`scenario.json`): a custom webhook receives posted data and the AI turns it into a short bullet summary.
 2. **The lead intake router** (`blueprints/`): a multi-route scenario built the way a client's live account needs it. It has de-duplication, validation, error handling that alerts, automatic retries, an AI step with a fallback, and a scheduled daily digest. Every path below was run live in Make and checked in the execution inspector (screenshots in `docs/screenshots/`).
 
+## Watch it work
+
+[![Make.com lead router demo](docs/media/makecom-lead-router-cover.png)](docs/media/makecom-lead-router-demo.mp4)
+
+[Watch the demo (MP4, 85 seconds, opens in GitHub's player)](docs/media/makecom-lead-router-demo.mp4): the 8 live test events going through the router, including the duplicate that gets blocked, the SMS provider that fails, the CRM that is retried and parked, and the AI step that fails while the lead still gets through. Captions: [`makecom-lead-router-demo.en-GB.srt`](docs/media/makecom-lead-router-demo.en-GB.srt). Test events only; the SMS, CRM and fulfilment calls go to a test endpoint.
+
+How many leads slip away when a scenario fails quietly? **We can build this for your business**, wired to your own phone line, forms and CRM. And this is only the start: it is one of over 50 tested AI and automation builds on this profile.
+
 ---
 
 ## The lead intake router
@@ -53,7 +61,7 @@ Final clean run, after clearing the data store and the incomplete-executions que
 | 6 | SMS provider down | Alert sent with the error, run ignored the failure | e8060356801c | 5 |
 | 7 | CRM down | Break: 3 automatic retries, then Unresolved in Incomplete executions | 961f246c4d55 | 4 |
 | 8 | AI step fails | Resume fallback text used, lead still posted | 157cde118224 | 6 |
-| — | Daily digest (run on demand) | AI digest: "4 lead events today: 1 missed call (Sam), 2 web form leads (Jo Rivera, Chris), and 1 order (Lina, 3 lines)" | 979dbdc31168 | 4 |
+| 9 | Daily digest (run on demand) | AI digest: "4 lead events today: 1 missed call (Sam), 2 web form leads (Jo Rivera, Chris), and 1 order (Lina, 3 lines)" | 979dbdc31168 | 4 |
 
 Whole build and test session, including debugging: 228 operations of the free plan's 1,000 a month.
 
